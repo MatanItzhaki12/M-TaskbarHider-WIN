@@ -1,0 +1,87 @@
+name: Release
+
+# Two ways to release:
+#  1. Actions > Release > "Run workflow", pick patch / minor / major.
+#     The workflow bumps the version in CMakeLists.txt, turns the
+#     "Unreleased" section of CHANGELOG.md into the new version, commits,
+#     tags vX.Y.Z, builds and publishes the GitHub release.
+#  2. Push a tag vX.Y.Z yourself (it must match the version in CMakeLists.txt).
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+  push:
+    tags: ["v*.*.*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bump version, update changelog, tag
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          ./tools/bump-version.ps1 -Bump "${{ inputs.bump }}"
+          $version = ./tools/get-version.ps1
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CMakeLists.txt CHANGELOG.md res/app.manifest
+          git commit -m "Release v$version"
+          git tag -a "v$version" -m "M-TaskbarHider v$version"
+          git push origin HEAD --follow-tags
+
+      - name: Determine version
+        id: version
+        shell: pwsh
+        run: |
+          $version = ./tools/get-version.ps1
+          if ("${{ github.event_name }}" -eq "push") {
+            $tag = "${{ github.ref_name }}"
+            if ($tag -ne "v$version") { throw "Tag $tag does not match CMakeLists.txt version $version" }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/Release/M-TaskbarHider.exe dist/M-TaskbarHider.exe
+          Compress-Archive -Path dist/M-TaskbarHider.exe, README.md, LICENSE, CHANGELOG.md `
+                           -DestinationPath "dist/M-TaskbarHider-v$v-win-x64.zip"
+          Get-ChildItem dist -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content dist/SHA256SUMS.txt
+          ./tools/release-notes.ps1 -Version $v | Set-Content dist/RELEASE_NOTES.md
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: M-TaskbarHider v${{ steps.version.outputs.version }}
+          body_path: dist/RELEASE_NOTES.md
+          files: |
+            dist/M-TaskbarHider.exe
+            dist/M-TaskbarHider-v${{ steps.version.outputs.version }}-win-x64.zip
+            dist/SHA256SUMS.txt

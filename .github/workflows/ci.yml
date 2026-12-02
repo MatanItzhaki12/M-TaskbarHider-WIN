@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  msvc:
+    name: Build (MSVC x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $short = "${{ github.sha }}".Substring(0, 7)
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DAPP_VERSION_SUFFIX=+$short"
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $exe = "build/Release/M-TaskbarHider.exe"
+          $info = (Get-Item $exe).VersionInfo
+          Write-Host "Built $($info.ProductName) $($info.ProductVersion) - $((Get-Item $exe).Length) bytes"
+          if ($info.ProductName -ne "M-TaskbarHider") { throw "Version resource missing" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M-TaskbarHider-msvc-${{ github.sha }}
+          path: build/Release/M-TaskbarHider.exe
+          retention-days: 14
+
+  mingw:
+    name: Build (MinGW-w64 GCC)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPP_VERSION_SUFFIX="+${GITHUB_SHA:0:7}"
+
+      - name: Build
+        run: cmake --build build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M-TaskbarHider-mingw-${{ github.sha }}
+          path: build/M-TaskbarHider.exe
+          retention-days: 14
