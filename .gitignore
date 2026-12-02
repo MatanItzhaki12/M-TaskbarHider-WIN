@@ -1,0 +1,21 @@
+# Build output
+/build/
+/build-*/
+/out/
+*.exe
+*.obj
+*.o
+*.res
+*.pdb
+*.ilk
+
+# IDE / tooling
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json
+CMakeSettings.json
+
+# OS
+Thumbs.db
+desktop.ini
