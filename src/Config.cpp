@@ -114,6 +114,7 @@ void Config::Load() {
                                                                          : StartupMethod::RunKey;
     trayHintShown = ReadInt(path, kGeneral, L"TrayHintShown", 0) != 0;
     primaryWarningShown = ReadInt(path, kGeneral, L"PrimaryWarningShown", 0) != 0;
+    autoUpdate = ReadInt(path, kGeneral, L"AutoUpdate", 1) != 0;
 
     rules.clear();
     const int count = std::clamp(ReadInt(path, kMonitors, L"Count", 0), 0, 64);
@@ -143,6 +144,7 @@ void Config::Save() const {
     WriteInt(path, kGeneral, L"StartupMethod", static_cast<int>(startupMethod));
     WriteInt(path, kGeneral, L"TrayHintShown", trayHintShown ? 1 : 0);
     WriteInt(path, kGeneral, L"PrimaryWarningShown", primaryWarningShown ? 1 : 0);
+    WriteInt(path, kGeneral, L"AutoUpdate", autoUpdate ? 1 : 0);
 
     // Drop stale monitor sections before writing the current list.
     const int oldCount = ReadInt(path, kMonitors, L"Count", 0);
@@ -166,4 +168,23 @@ void Config::WriteBootAttempts(int count) {
     const std::wstring path = FilePath();
     EnsureUnicodeFile(path);
     WriteInt(path, kState, L"BootAttempts", count);
+}
+
+long long Config::ReadLastUpdateCheck() {
+    const std::wstring text = ReadString(FilePath(), kState, L"LastUpdateCheck");
+    return text.empty() ? 0 : _wtoi64(text.c_str());
+}
+
+void Config::WriteLastUpdateCheck(long long unixSeconds) {
+    const std::wstring path = FilePath();
+    EnsureUnicodeFile(path);
+    WriteString(path, kState, L"LastUpdateCheck", std::to_wstring(unixSeconds));
+}
+
+std::wstring Config::ReadNotifiedVersion() { return ReadString(FilePath(), kState, L"NotifiedVersion"); }
+
+void Config::WriteNotifiedVersion(const std::wstring& version) {
+    const std::wstring path = FilePath();
+    EnsureUnicodeFile(path);
+    WriteString(path, kState, L"NotifiedVersion", version);
 }

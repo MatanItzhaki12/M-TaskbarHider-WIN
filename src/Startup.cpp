@@ -6,8 +6,17 @@
 namespace {
 
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t kValueName[] = L"M-TaskbarHider";
-constexpr wchar_t kTaskName[] = L"M-TaskbarHider";
+
+// The Run-key value and the task share one name. Tests override it with the
+// MTH_STARTUP_NAME environment variable so they never touch the real entries.
+const std::wstring& EntryName() {
+    static const std::wstring name = [] {
+        wchar_t value[128] = {};
+        const DWORD len = GetEnvironmentVariableW(L"MTH_STARTUP_NAME", value, ARRAYSIZE(value));
+        return (len > 0 && len < ARRAYSIZE(value)) ? std::wstring(value) : std::wstring(L"M-TaskbarHider");
+    }();
+    return name;
+}
 
 std::wstring StartupCommand(const std::wstring& exePath) {
     return L"\"" + exePath + L"\" --autostart";
@@ -176,11 +185,11 @@ bool SetRunKey(bool enable, const std::wstring& exePath) {
     LSTATUS status;
     if (enable) {
         const std::wstring command = StartupCommand(exePath);
-        status = RegSetValueExW(key, kValueName, 0, REG_SZ,
+        status = RegSetValueExW(key, EntryName().c_str(), 0, REG_SZ,
                                 reinterpret_cast<const BYTE*>(command.c_str()),
                                 static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
     } else {
-        status = RegDeleteValueW(key, kValueName);
+        status = RegDeleteValueW(key, EntryName().c_str());
         if (status == ERROR_FILE_NOT_FOUND) status = ERROR_SUCCESS;
     }
     RegCloseKey(key);
@@ -190,24 +199,46 @@ bool SetRunKey(bool enable, const std::wstring& exePath) {
 bool RunKeyMatches(const std::wstring& exePath) {
     wchar_t value[2048] = {};
     DWORD size = sizeof(value);
-    if (RegGetValueW(HKEY_CURRENT_USER, kRunKey, kValueName, RRF_RT_REG_SZ, nullptr, value, &size) !=
+    if (RegGetValueW(HKEY_CURRENT_USER, kRunKey, EntryName().c_str(), RRF_RT_REG_SZ, nullptr, value, &size) !=
         ERROR_SUCCESS) {
         return false;
     }
     return _wcsicmp(value, StartupCommand(exePath).c_str()) == 0;
 }
 
+bool ScheduledTaskExists() {
+    return RunHidden(SchtasksPath(), L"/Query /TN \"" + EntryName() + L"\"", false) == 0;
+}
+
+bool RunKeyExists() {
+    DWORD size = 0;
+    return RegGetValueW(HKEY_CURRENT_USER, kRunKey, EntryName().c_str(), RRF_RT_REG_SZ, nullptr,
+                        nullptr, &size) == ERROR_SUCCESS;
+}
+
+State Detect() {
+    State state;
+    if (ScheduledTaskExists()) {
+        state.enabled = true;
+        state.method = StartupMethod::ScheduledTask;
+    } else if (RunKeyExists()) {
+        state.enabled = true;
+        state.method = StartupMethod::RunKey;
+    }
+    return state;
+}
+
 bool SetScheduledTask(bool enable, const std::wstring& exePath) {
-    const std::wstring name = std::wstring(L"\"") + kTaskName + L"\"";
+    const std::wstring name = L"\"" + EntryName() + L"\"";
     if (!enable) {
         // Nothing to delete is a success too.
-        if (RunHidden(SchtasksPath(), L"/Query /TN " + name, false) != 0) return true;
+        if (!ScheduledTaskExists()) return true;
         return RunSchtasks(L"/Delete /TN " + name + L" /F");
     }
 
     wchar_t tempDir[MAX_PATH] = {};
     GetTempPathW(ARRAYSIZE(tempDir), tempDir);
-    const std::wstring xmlPath = std::wstring(tempDir) + L"M-TaskbarHider-task.xml";
+    const std::wstring xmlPath = std::wstring(tempDir) + EntryName() + L"-task.xml";
     if (!WriteUtf16File(xmlPath, TaskXml(exePath))) return false;
     const bool ok = RunSchtasks(L"/Create /TN " + name + L" /XML \"" + xmlPath + L"\" /F");
     DeleteFileW(xmlPath.c_str());

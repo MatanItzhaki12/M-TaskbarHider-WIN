@@ -48,6 +48,7 @@ struct Config {
     StartupMethod startupMethod = StartupMethod::RunKey;
     bool trayHintShown = false;
     bool primaryWarningShown = false;
+    bool autoUpdate = true;  // check GitHub daily and install new releases
 
     void Load();
     void Save() const;
@@ -55,6 +56,12 @@ struct Config {
     // Consecutive starts that did not reach the "running fine" mark (safe mode).
     static int ReadBootAttempts();
     static void WriteBootAttempts(int count);
+
+    // Bookkeeping for the updater, kept out of Save() so it never races the UI.
+    static long long ReadLastUpdateCheck();  // Unix time in seconds, 0 = never
+    static void WriteLastUpdateCheck(long long unixSeconds);
+    static std::wstring ReadNotifiedVersion();  // last version we told the user about
+    static void WriteNotifiedVersion(const std::wstring& version);
 
     static std::wstring Directory();
     static std::wstring FilePath();

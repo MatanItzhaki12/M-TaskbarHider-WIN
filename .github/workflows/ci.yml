@@ -48,6 +48,10 @@ jobs:
           Write-Host "Built $($info.ProductName) $($info.ProductVersion) - $((Get-Item $exe).Length) bytes"
           if ($info.ProductName -ne "M-TaskbarHider") { throw "Version resource missing" }
 
+      - name: Unit tests
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
+
       - name: Install Inno Setup (if missing)
         shell: pwsh
         run: |
@@ -69,6 +73,27 @@ jobs:
           if (-not (Test-Path "$app\M-TaskbarHider.exe")) { throw "EXE not installed" }
           $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'M-TaskbarHider'
           if ($run -notlike "*$app\M-TaskbarHider.exe*--autostart") { throw "Startup entry missing: $run" }
+
+          # Automatic update, run exactly like the app runs it: the running copy
+          # must be closed, upgraded and started again, startup entry untouched.
+          $old = Start-Process "$app\M-TaskbarHider.exe" -ArgumentList '--autostart' -PassThru
+          Start-Sleep -Seconds 3
+          if ($old.HasExited) { throw "App did not stay running (exit $($old.ExitCode))" }
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1','/CURRENTUSER',"/DIR=`"$app`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Update install failed: $($p.ExitCode)" }
+          if (-not $old.WaitForExit(5000)) { throw "Old instance was not closed by the update" }
+          $new = $null
+          foreach ($i in 1..20) {
+            $new = Get-Process M-TaskbarHider -ErrorAction SilentlyContinue |
+              Where-Object { $_.Path -eq "$app\M-TaskbarHider.exe" -and $_.Id -ne $old.Id } | Select-Object -First 1
+            if ($new) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $new) { throw "App was not restarted after the update" }
+          $run2 = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'M-TaskbarHider'
+          if ($run2 -ne $run) { throw "Update changed the startup entry: $run2" }
+          Write-Host "Update flow OK (restarted as PID $($new.Id))"
+
           $p = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }
           Start-Sleep -Seconds 2
@@ -107,6 +132,9 @@ jobs:
 
       - name: Build
         run: cmake --build build
+
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
 
       - uses: actions/upload-artifact@v7
         with:

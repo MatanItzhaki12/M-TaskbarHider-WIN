@@ -4,9 +4,12 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
+#include <ctime>
+
 #include "IdentifyOverlay.h"
 #include "SettingsDialog.h"
 #include "Startup.h"
+#include "Updater.h"
 #include "Watchdog.h"
 #include "resource.h"
 
@@ -18,6 +21,7 @@ enum TimerId : UINT_PTR {
     kTimerBootOk = 3,     // marks this start as successful (safe mode counter)
     kTimerDisplay = 4,    // debounce for display changes
     kTimerWorkArea = 5,   // debounce for work-area changes made by others
+    kTimerUpdate = 6,     // update checks: once shortly after start, then hourly
 };
 
 constexpr UINT kEnforceSlowMs = 2000;
@@ -25,6 +29,9 @@ constexpr UINT kEnforceFastMs = 250;
 constexpr UINT kAutoHidePollMs = 50;
 constexpr UINT kBootOkMs = 30000;
 constexpr int kSafeModeThreshold = 3;
+constexpr UINT kFirstUpdateCheckMs = 60 * 1000;
+constexpr UINT kUpdateTimerMs = 60 * 60 * 1000;
+constexpr long long kUpdateIntervalSeconds = 24 * 60 * 60;
 
 enum HotkeyId : int { kHotkeyPanic = 1, kHotkeyToggle = 2 };
 
@@ -33,10 +40,47 @@ enum MenuId : UINT {
     kMenuPause = 101,
     kMenuIdentify = 102,
     kMenuExit = 103,
+    kMenuUpdate = 104,
     kMenuMonitorBase = 1000,  // + monitorIndex * 3 + mode
 };
 
+// Fullscreen games, videos and presentations: never interrupt them with an update.
+bool UserIsBusy() {
+    QUERY_USER_NOTIFICATION_STATE state{};
+    if (FAILED(SHQueryUserNotificationState(&state))) return false;
+    return state == QUNS_BUSY || state == QUNS_RUNNING_D3D_FULL_SCREEN ||
+           state == QUNS_PRESENTATION_MODE;
+}
+
+long long Now() { return static_cast<long long>(std::time(nullptr)); }
+
 }  // namespace
+
+// Work handed to the update thread and posted back with the result.
+struct UpdateJob {
+    HWND hwnd = nullptr;
+    bool manual = false;
+    bool download = false;  // fetch and verify the installer if there is a newer version
+    bool ok = false;
+    bool newer = false;
+    Updater::Release release;
+    std::wstring installer;  // set when downloaded and verified
+    std::wstring error;
+};
+
+static DWORD WINAPI UpdateThread(void* param) {
+    auto* job = static_cast<UpdateJob*>(param);
+    job->ok = Updater::FetchLatest(&job->release, &job->error);
+    if (job->ok) {
+        job->newer = Updater::CompareVersions(job->release.version, Updater::CurrentVersion()) > 0;
+        if (job->newer && job->download &&
+            !Updater::DownloadVerifiedInstaller(job->release, &job->installer, &job->error)) {
+            job->installer.clear();
+        }
+    }
+    if (!PostMessageW(job->hwnd, AppMsg::UpdateDone, 0, reinterpret_cast<LPARAM>(job))) delete job;
+    return 0;
+}
 
 Application::Application(HINSTANCE instance) : instance_(instance) {}
 
@@ -80,6 +124,7 @@ int Application::Run(bool startInTray) {
 
     StartFastEnforce(20000);  // Explorer may still be building its taskbars right after sign-in
     SetTimer(hwnd_, kTimerBootOk, kBootOkMs, nullptr);
+    SetTimer(hwnd_, kTimerUpdate, kFirstUpdateCheckMs, nullptr);
 
     settings_ = std::make_unique<SettingsDialog>(*this);
     if (!startInTray || safeMode_) ShowSettings();
@@ -381,13 +426,16 @@ bool Application::SetStartup(bool enabled, StartupMethod method, HWND owner) {
 
     const bool ok = Startup::Apply(enabled, method, exe);
 
-    if (!ok && owner != HWND_MESSAGE) {
-        MessageBoxW(owner,
-                    method == StartupMethod::ScheduledTask
-                        ? L"Windows did not allow the startup task to be changed. Fast boot needs "
-                          L"you to approve the administrator prompt once."
-                        : L"The startup entry could not be changed.",
-                    L"M-TaskbarHider", MB_OK | MB_ICONWARNING);
+    if (!ok) {
+        if (owner != HWND_MESSAGE) {
+            MessageBoxW(owner,
+                        method == StartupMethod::ScheduledTask
+                            ? L"Windows did not allow the startup task to be changed (the "
+                              L"administrator prompt was declined or blocked)."
+                            : L"The startup entry could not be changed.",
+                        L"M-TaskbarHider", MB_OK | MB_ICONWARNING);
+        }
+        ReconcileStartup();  // show whatever is really registered now
         NotifyUi();
         return false;
     }
@@ -399,11 +447,142 @@ bool Application::SetStartup(bool enabled, StartupMethod method, HWND owner) {
     return true;
 }
 
+// The settings file can disagree with Windows (an older version, the
+// installer, or someone editing Task Scheduler). Windows is the truth.
+void Application::ReconcileStartup() {
+    const Startup::State state = Startup::Detect();
+    if (state.enabled == config_.startWithWindows &&
+        (!state.enabled || state.method == config_.startupMethod)) {
+        return;
+    }
+    config_.startWithWindows = state.enabled;
+    if (state.enabled) config_.startupMethod = state.method;
+    config_.Save();
+    NotifyUi();
+}
+
+// ---------------------------------------------------------------------------
+// Updates
+// ---------------------------------------------------------------------------
+
+void Application::SetAutoUpdate(bool enabled) {
+    config_.autoUpdate = enabled;
+    config_.Save();
+    if (enabled && Now() - Config::ReadLastUpdateCheck() >= kUpdateIntervalSeconds) {
+        CheckForUpdates(false);
+    }
+    NotifyUi();
+}
+
+void Application::CheckForUpdates(bool manual) {
+    if (updateBusy_) return;
+    if (!pendingInstaller_.empty()) {  // already downloaded
+        TryInstallPendingUpdate(manual);
+        return;
+    }
+    const Updater::Installation installation = Updater::DetectInstallation();
+    auto* job = new UpdateJob;
+    job->hwnd = hwnd_;
+    job->manual = manual;
+    // Automatic updates only for per-user installs: an all-users install would
+    // need an administrator prompt out of nowhere. Portable copies only notify.
+    job->download = installation.installed && (manual || installation.perUser);
+
+    HANDLE thread = CreateThread(nullptr, 0, UpdateThread, job, 0, nullptr);
+    if (!thread) {
+        delete job;
+        return;
+    }
+    CloseHandle(thread);
+    updateBusy_ = true;
+    updateStatus_ = L"Checking for updates...";
+    NotifyUi();
+}
+
+void Application::OnUpdateDone(UpdateJob* job) {
+    std::unique_ptr<UpdateJob> owned(job);
+    updateBusy_ = false;
+
+    if (!job->ok) {
+        updateStatus_ = L"Could not check for updates. " + job->error;
+        NotifyUi();
+        return;
+    }
+    Config::WriteLastUpdateCheck(Now());
+    const std::wstring& version = job->release.version;
+
+    if (!job->newer) {
+        updateStatus_ = L"You have the latest version (" + Updater::CurrentVersion() + L").";
+        NotifyUi();
+        return;
+    }
+
+    if (!job->installer.empty()) {
+        pendingInstaller_ = job->installer;
+        pendingVersion_ = version;
+        TryInstallPendingUpdate(job->manual);
+        return;
+    }
+
+    if (job->download) {  // a newer version exists but the download failed
+        updateStatus_ = L"Version " + version + L" is available, but the download failed. " + job->error;
+        NotifyUi();
+        return;
+    }
+
+    // Portable copy (or an all-users install checked automatically): tell the
+    // user once per version and let them decide.
+    updateStatus_ = L"Version " + version + L" is available.";
+    NotifyUi();
+    if (job->manual) {
+        const bool installed = Updater::DetectInstallation().installed;
+        const std::wstring text =
+            L"M-TaskbarHider " + version + L" is available (you have " + Updater::CurrentVersion() +
+            L").\n\n" +
+            (installed ? L"Open the download page?"
+                       : L"This copy was not installed with the setup program, so it cannot update "
+                         L"itself. Open the download page?");
+        HWND owner = settings_ && IsWindowVisible(settings_->Handle()) ? settings_->Handle() : nullptr;
+        if (MessageBoxW(owner, text.c_str(), L"M-TaskbarHider", MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+            ShellExecuteW(nullptr, L"open", job->release.pageUrl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        }
+    } else if (Config::ReadNotifiedVersion() != version) {
+        Config::WriteNotifiedVersion(version);
+        tray_.ShowBalloon(L"M-TaskbarHider " + version + L" is available",
+                          L"Open the settings and press \"Check now\" to get it.");
+    }
+}
+
+void Application::TryInstallPendingUpdate(bool manual) {
+    if (pendingInstaller_.empty()) return;
+    if (GetFileAttributesW(pendingInstaller_.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        pendingInstaller_.clear();  // the temp folder was cleaned: download again next time
+        return;
+    }
+    if (!manual && UserIsBusy()) {
+        updateStatus_ = L"Version " + pendingVersion_ +
+                        L" is ready and will install when no fullscreen app is running.";
+        NotifyUi();
+        return;
+    }
+    updateStatus_ = L"Installing version " + pendingVersion_ + L"...";
+    NotifyUi();
+    tray_.ShowBalloon(L"Updating M-TaskbarHider to " + pendingVersion_,
+                      L"It will start again by itself in a few seconds.");
+    // The installer closes this instance (--exit), replaces the files and
+    // starts the new version.
+    if (!Updater::LaunchInstaller(pendingInstaller_, Updater::DetectInstallation())) {
+        updateStatus_ = L"The update to " + pendingVersion_ + L" could not be started.";
+        NotifyUi();
+    }
+}
+
 // ---------------------------------------------------------------------------
 // UI
 // ---------------------------------------------------------------------------
 
 void Application::ShowSettings() {
+    ReconcileStartup();
     if (settings_) settings_->Show();
 }
 
@@ -458,6 +637,7 @@ void Application::ShowTrayMenu(POINT anchor) {
     }
 
     AppendMenuW(menu, MF_STRING, kMenuIdentify, L"&Identify monitors");
+    AppendMenuW(menu, MF_STRING | (updateBusy_ ? MF_GRAYED : 0), kMenuUpdate, L"Check for &updates");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     std::wstring pause = IsPaused() ? L"&Resume" : L"&Pause (show all taskbars)";
     if (config_.panicHotkey.IsSet()) pause += L"\t" + config_.panicHotkey.ToString();
@@ -479,6 +659,9 @@ void Application::ShowTrayMenu(POINT anchor) {
         SetPaused(!IsPaused(), false);
     } else if (cmd == kMenuIdentify) {
         Identify();
+    } else if (cmd == kMenuUpdate) {
+        ShowSettings();  // the result appears in the Updates section
+        CheckForUpdates(true);
     } else if (cmd == kMenuExit) {
         Exit();
     } else if (cmd >= kMenuMonitorBase) {
@@ -491,6 +674,7 @@ void Application::ShowTrayMenu(POINT anchor) {
 void Application::Exit() {
     KillTimer(hwnd_, kTimerEnforce);
     KillTimer(hwnd_, kTimerAutoHide);
+    KillTimer(hwnd_, kTimerUpdate);
     UnregisterHotkeys();
     engine_.Shutdown();  // gives every hidden taskbar back
     tray_.Remove();
@@ -560,6 +744,10 @@ LRESULT Application::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
                        ? 1
                        : 0;
 
+        case AppMsg::UpdateDone:
+            OnUpdateDone(reinterpret_cast<UpdateJob*>(lParam));
+            return 0;
+
         case AppMsg::Enforce:
             // Coalesce bursts of WinEvents into one pass.
             if (!enforcePending_) {
@@ -588,6 +776,15 @@ LRESULT Application::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
                 case kTimerBootOk:
                     KillTimer(hwnd_, kTimerBootOk);
                     Config::WriteBootAttempts(0);
+                    ReconcileStartup();
+                    break;
+                case kTimerUpdate:
+                    SetTimer(hwnd_, kTimerUpdate, kUpdateTimerMs, nullptr);
+                    if (!pendingInstaller_.empty()) {
+                        TryInstallPendingUpdate(false);
+                    } else if (config_.autoUpdate && Now() - Config::ReadLastUpdateCheck() >= kUpdateIntervalSeconds) {
+                        CheckForUpdates(false);
+                    }
                     break;
                 case kTimerDisplay:
                     KillTimer(hwnd_, kTimerDisplay);

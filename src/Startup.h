@@ -23,8 +23,18 @@ bool CopyToLocalInstall(std::wstring* installedPath);
 bool SetRunKey(bool enable, const std::wstring& exePath);
 bool RunKeyMatches(const std::wstring& exePath);
 
-// May show a UAC prompt (Windows requires admin rights to register logon tasks).
+// Usually works without admin rights; if Windows refuses, retries with a UAC prompt.
 bool SetScheduledTask(bool enable, const std::wstring& exePath);
+
+bool ScheduledTaskExists();
+bool RunKeyExists();
+
+// What is actually registered right now (the task wins if both exist).
+struct State {
+    bool enabled = false;
+    StartupMethod method = StartupMethod::RunKey;
+};
+State Detect();
 
 // Makes exactly one startup mechanism active (or none when !enabled),
 // removing the other one. Shared by the settings window and the command line.

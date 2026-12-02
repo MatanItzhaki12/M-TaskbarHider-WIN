@@ -88,6 +88,7 @@ void SettingsDialog::Refresh() {
     UpdateStartupControls();
     UpdateHotkeyControls();
     UpdateStatus();
+    UpdateUpdateControls();
     updating_ = false;
 }
 
@@ -257,6 +258,16 @@ void SettingsDialog::UpdateStatus() {
     SetDlgItemTextW(hwnd_, IDC_PAUSE, app_.IsPaused() ? L"&Resume" : L"&Pause");
 }
 
+void SettingsDialog::UpdateUpdateControls() {
+    CheckDlgButton(hwnd_, IDC_AUTOUPDATE, app_.Settings().autoUpdate ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(GetDlgItem(hwnd_, IDC_UPDATE_CHECK), !app_.UpdateBusy());
+    std::wstring status = app_.UpdateStatus();
+    if (status.empty()) {
+        status = L"Updates come from the project's GitHub releases and are checked once a day.";
+    }
+    SetDlgItemTextW(hwnd_, IDC_UPDATE_STATUS, status.c_str());
+}
+
 void SettingsDialog::ApplyHotkeysFromControls() {
     if (!hwnd_) return;
     const Hotkey panic = FromHotkeyControl(
@@ -329,6 +340,14 @@ INT_PTR SettingsDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam
                     return TRUE;
                 case IDC_PAUSE:
                     app_.SetPaused(!app_.IsPaused(), false);
+                    return TRUE;
+                case IDC_AUTOUPDATE:
+                    if (code == BN_CLICKED) {
+                        app_.SetAutoUpdate(IsDlgButtonChecked(hwnd_, IDC_AUTOUPDATE) == BST_CHECKED);
+                    }
+                    return TRUE;
+                case IDC_UPDATE_CHECK:
+                    app_.CheckForUpdates(true);
                     return TRUE;
                 case IDOK:
                 case IDCANCEL:

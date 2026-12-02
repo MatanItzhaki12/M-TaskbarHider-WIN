@@ -38,6 +38,7 @@ add_executable(MTaskbarHider WIN32
     src/Startup.cpp
     src/TaskbarEngine.cpp
     src/TrayIcon.cpp
+    src/Updater.cpp
     src/Watchdog.cpp
     res/app.rc)
 
@@ -54,7 +55,7 @@ target_compile_definitions(MTaskbarHider PRIVATE
     WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 
 target_link_libraries(MTaskbarHider PRIVATE
-    user32 gdi32 shell32 comctl32 advapi32 ole32 uxtheme)
+    user32 gdi32 shell32 comctl32 advapi32 ole32 uxtheme winhttp bcrypt)
 
 if(MSVC)
     target_compile_options(MTaskbarHider PRIVATE /W4 /permissive- /utf-8 /EHsc)
@@ -81,4 +82,28 @@ else()
         message(FATAL_ERROR "Could not create the empty default-manifest.o")
     endif()
     target_link_options(MTaskbarHider PRIVATE -B${NO_MANIFEST_DIR}/)
+endif()
+
+# ---------------------------------------------------------------------------
+# Unit tests (console program, run with ctest). Network tests against the real
+# GitHub releases only run when MTH_NETWORK_TESTS=1.
+# ---------------------------------------------------------------------------
+option(MTH_BUILD_TESTS "Build the unit tests" ON)
+if(MTH_BUILD_TESTS)
+    enable_testing()
+    add_executable(MTaskbarHiderTests
+        tests/UnitTests.cpp
+        src/Startup.cpp
+        src/Updater.cpp)
+    target_include_directories(MTaskbarHiderTests PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    target_compile_definitions(MTaskbarHiderTests PRIVATE
+        UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+    target_link_libraries(MTaskbarHiderTests PRIVATE shell32 advapi32 ole32 winhttp bcrypt)
+    if(MSVC)
+        target_compile_options(MTaskbarHiderTests PRIVATE /W4 /utf-8 /EHsc)
+    else()
+        target_compile_options(MTaskbarHiderTests PRIVATE -Wall -Wextra -municode)
+        target_link_options(MTaskbarHiderTests PRIVATE -municode -static)
+    endif()
+    add_test(NAME unit COMMAND MTaskbarHiderTests)
 endif()

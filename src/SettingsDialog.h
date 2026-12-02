@@ -31,6 +31,7 @@ private:
     void UpdateStartupControls();
     void UpdateHotkeyControls();
     void UpdateStatus();
+    void UpdateUpdateControls();
     void ApplyHotkeysFromControls();
     void OnStartupChanged();
     int SelectedMonitor() const;

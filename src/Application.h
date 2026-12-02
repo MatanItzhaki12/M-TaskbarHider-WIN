@@ -14,6 +14,7 @@
 #include "TrayIcon.h"
 
 class SettingsDialog;
+struct UpdateJob;
 
 namespace AppMsg {
 constexpr UINT Tray = WM_APP + 1;
@@ -22,6 +23,7 @@ constexpr UINT Enforce = WM_APP + 3;       // posted by the engine's WinEvent ho
 constexpr UINT Pause = WM_APP + 4;         // sent by "M-TaskbarHider.exe --restore"
 constexpr UINT Exit = WM_APP + 5;          // sent by "--exit" (installer / uninstaller)
 constexpr UINT SetStartup = WM_APP + 6;    // sent by "--startup <mode>"
+constexpr UINT UpdateDone = WM_APP + 7;    // posted by the update worker thread
 }  // namespace AppMsg
 
 constexpr wchar_t kMainWindowClass[] = L"MTaskbarHider.Main";
@@ -42,12 +44,16 @@ public:
     int SuppressedCount() const { return engine_.SuppressedCount(); }
     const Config& Settings() const { return config_; }
     std::wstring HotkeyProblem() const { return hotkeyProblem_; }
+    const std::wstring& UpdateStatus() const { return updateStatus_; }
+    bool UpdateBusy() const { return updateBusy_; }
 
     // Commands from the UI and the tray.
     void SetMode(size_t monitorIndex, TaskbarMode mode, HWND owner);
     void SetPaused(bool paused, bool announce);
     bool SetStartup(bool enabled, StartupMethod method, HWND owner);
     void SetHotkeys(const Hotkey& panic, const Hotkey& toggle);
+    void SetAutoUpdate(bool enabled);
+    void CheckForUpdates(bool manual);
     void ShowSettings();
     void OnSettingsHidden();
     void Identify();
@@ -70,6 +76,9 @@ private:
     void UpdateTray();
     void ShowTrayMenu(POINT anchor);
     void NotifyUi();
+    void ReconcileStartup();
+    void OnUpdateDone(UpdateJob* job);
+    void TryInstallPendingUpdate(bool manual);
 
     HINSTANCE instance_;
     HWND hwnd_ = nullptr;
@@ -87,4 +96,8 @@ private:
     bool enforcePending_ = false;
     bool autoHideTimerOn_ = false;
     DWORD fastEnforceUntil_ = 0;
+    bool updateBusy_ = false;
+    std::wstring updateStatus_;
+    std::wstring pendingInstaller_;  // downloaded and verified, waiting to run
+    std::wstring pendingVersion_;
 };

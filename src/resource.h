@@ -20,6 +20,9 @@
 #define IDC_STATUS         1030
 #define IDC_PAUSE          1031
 #define IDC_LINK           1032
+#define IDC_AUTOUPDATE     1040
+#define IDC_UPDATE_CHECK   1041
+#define IDC_UPDATE_STATUS  1042
 
 #ifndef IDC_STATIC
 #define IDC_STATIC         (-1)

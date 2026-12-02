@@ -39,11 +39,16 @@ for video, games, streaming or a dashboard stays completely clean.
 - **Starts with Windows, two ways** (your choice):
   - *Standard*: a normal startup app, no admin rights needed.
   - *Fast boot*: a Task Scheduler logon task that starts the instant you sign in, skipping the
-    delay Windows applies to startup apps. Windows asks for admin approval once.
+    delay Windows applies to startup apps. Usually no admin rights are needed; if Windows refuses,
+    it asks for administrator approval once.
 - **Global shortcuts**
   - `Ctrl` + `Alt` + `Shift` + `R`: **pause / restore every taskbar** (panic button).
   - `Ctrl` + `Alt` + `Shift` + `T`: toggle the taskbar on the monitor under the mouse.
   - Both can be changed in the settings window.
+- **Automatic updates** from this repository's GitHub releases: checked once a day, downloaded,
+  verified against the release's `SHA256SUMS.txt` and installed silently (never while a fullscreen
+  game or video is running). The app restarts by itself and keeps your settings. Can be turned off,
+  and *Check now* / *Check for updates* in the tray menu check on demand.
 - **Identify** button that flashes a big number on every screen.
 - **Light**: native C++ with no runtime or installer. It uses no CPU while idle and trims its
   memory when it is in the tray.
@@ -76,8 +81,9 @@ independent layers of protection:
 3. Leave **Start automatically when I sign in** ticked if you want it at every sign-in, then launch it.
 
 The installer adds a Start-menu entry, an emergency **"M-TaskbarHider - Restore all taskbars"**
-shortcut and an entry in *Settings → Apps*. Upgrading is just running a newer setup: it closes the
-running copy cleanly (restoring its taskbars) and keeps your settings.
+shortcut and an entry in *Settings → Apps*. Installed copies update themselves (see *Automatic
+updates* above); running a newer setup by hand works too. Either way the running copy is closed
+cleanly (restoring its taskbars) and your settings are kept.
 
 **Uninstall** from *Settings → Apps → M-TaskbarHider*. It closes the app, restores every taskbar,
 removes the startup entry and asks whether to delete your settings.
@@ -90,6 +96,8 @@ removes the startup entry and asks whether to delete your settings.
 Download **`M-TaskbarHider.exe`**, put it in any folder on this PC and run it. It writes nothing
 outside `%APPDATA%\M-TaskbarHider` and your user's startup entry. If you enable *Start with Windows*
 while running it from a network or USB drive, it offers to copy itself to a local folder first.
+A portable copy cannot replace itself: it tells you when a new version is out and opens the
+download page.
 
 ## Command line
 
@@ -186,8 +194,10 @@ src/
   IdentifyOverlay.*   big on-screen monitor numbers
   TrayIcon.*          notification-area icon
   Startup.*           Run-key and Task Scheduler startup registration
+  Updater.*           GitHub release check, verified download, silent upgrade
   Watchdog.*          crash-failsafe companion process
   Config.*            settings file
+tests/                unit tests (ctest)
 res/                  dialog layout, manifest, version info, icons
 installer/            Inno Setup script and wizard artwork
 tools/                icon generator and release scripts (version bump, release notes)

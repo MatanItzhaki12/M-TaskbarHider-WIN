@@ -7,6 +7,21 @@ workflow moves them under the new version number.
 
 ## [Unreleased]
 
+### Added
+- Automatic updates from GitHub releases: a daily check, SHA-256 verified download and a silent
+  in-place upgrade that restarts the app (postponed while a fullscreen app runs). New *Updates*
+  section in the settings window and *Check for updates* in the tray menu. Portable copies only
+  notify.
+- Installer option `/UPDATE=1` used by the updater: keeps the startup choice and restarts the app.
+- Unit tests (`ctest`) for version handling, release parsing, checksums and startup registration.
+
+### Fixed
+- The settings window now shows the startup option that is actually registered with Windows
+  (it could show *Start with Windows* off while the fast-boot task existed).
+- Choosing *Fast boot* no longer claims it will ask for admin rights: Windows normally allows the
+  logon task without them, and only asks when it refuses.
+- `--startup` no longer records a startup option that failed to apply.
+
 ## [1.0.0] - 2026-12-02
 
 ### Added

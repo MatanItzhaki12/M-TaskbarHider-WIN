@@ -5,6 +5,10 @@
 ;
 ; Installs per user by default (no admin rights). The user can choose
 ; "install for all users" in the first dialog, which needs admin rights.
+;
+; The app's built-in updater runs this setup as:
+;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1 /CURRENTUSER|/ALLUSERS /DIR="<current folder>"
+; With /UPDATE=1 the startup choice is left alone and the app is started again.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -35,7 +39,7 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -73,9 +77,11 @@ Name: "{autoprograms}\{#AppName} - Restore all taskbars"; Filename: "{app}\{#App
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Parameters: "--startup on"; Tasks: startup; Flags: runhidden waituntilterminated; StatusMsg: "Setting up automatic start..."
-Filename: "{app}\{#AppExeName}"; Parameters: "--startup off"; Tasks: not startup; Flags: runhidden waituntilterminated; StatusMsg: "Updating startup settings..."
+Filename: "{app}\{#AppExeName}"; Parameters: "--startup on"; Tasks: startup; Check: not IsUpdate; Flags: runhidden waituntilterminated; StatusMsg: "Setting up automatic start..."
+Filename: "{app}\{#AppExeName}"; Parameters: "--startup off"; Tasks: not startup; Check: not IsUpdate; Flags: runhidden waituntilterminated; StatusMsg: "Updating startup settings..."
 Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName} now"; Flags: nowait postinstall skipifsilent
+; Automatic update: start the new version again, as the signed-in user.
+Filename: "{app}\{#AppExeName}"; Parameters: "--autostart"; Check: IsUpdate; Flags: nowait runasoriginaluser
 
 [UninstallRun]
 Filename: "{app}\{#AppExeName}"; Parameters: "--exit"; Flags: runhidden waituntilterminated; RunOnceId: "ExitApp"
@@ -83,6 +89,12 @@ Filename: "{app}\{#AppExeName}"; Parameters: "--startup off"; Flags: runhidden w
 Filename: "{app}\{#AppExeName}"; Parameters: "--restore"; Flags: runhidden waituntilterminated; RunOnceId: "RestoreTaskbars"
 
 [Code]
+// True when started by the app's own updater (/UPDATE=1).
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
 // Close any running copy (installed or portable) before files are replaced.
 // "--exit" makes it restore every taskbar it hid and quit cleanly.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
