@@ -20,13 +20,13 @@ jobs:
     name: Build (MSVC x64)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Configure
         shell: pwsh
         run: |
           $short = "${{ github.sha }}".Substring(0, 7)
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DAPP_VERSION_SUFFIX=+$short"
+          cmake -S . -B build -A x64 "-DAPP_VERSION_SUFFIX=+$short"
 
       - name: Build
         run: cmake --build build --config Release
@@ -82,7 +82,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: msys2/setup-msys2@v2
         with:

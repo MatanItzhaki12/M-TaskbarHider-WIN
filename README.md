@@ -124,12 +124,12 @@ Settings are stored in a human-readable UTF-16 INI file at `%APPDATA%\M-TaskbarH
 
 ## Building from source
 
-Requirements: Windows 10/11 and **either** Visual Studio 2022 (with *Desktop development with C++*)
+Requirements: Windows 10/11 and **either** Visual Studio 2022 or newer (with *Desktop development with C++*)
 **or** MinGW-w64 GCC. You also need CMake ≥ 3.20.
 
 ```powershell
-# Visual Studio
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+# Visual Studio (CMake picks the newest installed version)
+cmake -S . -B build -A x64
 cmake --build build --config Release
 # -> build\Release\M-TaskbarHider.exe
 ```
