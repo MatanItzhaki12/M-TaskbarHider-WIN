@@ -19,6 +19,7 @@ jobs:
   msvc:
     name: Build (MSVC x64)
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -79,7 +80,9 @@ jobs:
           $old = Start-Process "$app\M-TaskbarHider.exe" -ArgumentList '--autostart' -PassThru
           Start-Sleep -Seconds 3
           if ($old.HasExited) { throw "App did not stay running (exit $($old.ExitCode))" }
-          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1','/CURRENTUSER',"/DIR=`"$app`"" -Wait -PassThru
+          # Not -Wait: that also waits for the app the installer starts again, forever.
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1','/CURRENTUSER',"/DIR=`"$app`"" -PassThru
+          if (-not $p.WaitForExit(180000)) { throw "Update install did not finish" }
           if ($p.ExitCode -ne 0) { throw "Update install failed: $($p.ExitCode)" }
           if (-not $old.WaitForExit(5000)) { throw "Old instance was not closed by the update" }
           $new = $null
@@ -112,6 +115,7 @@ jobs:
   mingw:
     name: Build (MinGW-w64 GCC)
     runs-on: windows-latest
+    timeout-minutes: 20
     defaults:
       run:
         shell: msys2 {0}
