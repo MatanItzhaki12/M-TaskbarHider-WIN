@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(MTaskbarHider
-    VERSION 1.0.0
+    VERSION 1.1.0
     DESCRIPTION "Hide or auto-hide the Windows taskbar on selected monitors"
     LANGUAGES CXX RC)
 

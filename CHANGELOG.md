@@ -7,6 +7,8 @@ workflow moves them under the new version number.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
 ### Added
 - Automatic updates from GitHub releases: a daily check, SHA-256 verified download and a silent
   in-place upgrade that restarts the app (postponed while a fullscreen app runs). New *Updates*
