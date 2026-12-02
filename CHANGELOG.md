@@ -19,3 +19,6 @@ workflow moves them under the new version number.
 - "Identify" overlay showing each monitor's number.
 - Failsafes: watchdog process, crash handler, boot-loop safe mode, conflict circuit breaker,
   `--restore` command line, automatic recovery after Explorer restarts.
+- Installer (Inno Setup): per-user install without admin rights, optional start at sign-in,
+  Start-menu and emergency "Restore all taskbars" shortcuts, clean upgrades and uninstall.
+- Command line `--exit` and `--startup standard|fast|on|off` for scripting and the installer.

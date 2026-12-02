@@ -6,6 +6,8 @@
 
 #include <string>
 
+#include "Config.h"
+
 namespace Startup {
 
 std::wstring CurrentExePath();
@@ -23,5 +25,9 @@ bool RunKeyMatches(const std::wstring& exePath);
 
 // May show a UAC prompt (Windows requires admin rights to register logon tasks).
 bool SetScheduledTask(bool enable, const std::wstring& exePath);
+
+// Makes exactly one startup mechanism active (or none when !enabled),
+// removing the other one. Shared by the settings window and the command line.
+bool Apply(bool enabled, StartupMethod method, const std::wstring& exePath);
 
 }  // namespace Startup

@@ -359,7 +359,8 @@ void Application::OnHotkey(int id, UINT mods, UINT vk) {
 bool Application::SetStartup(bool enabled, StartupMethod method, HWND owner) {
     std::wstring exe = Startup::CurrentExePath();
 
-    if (enabled && Startup::IsOnUnreliableDrive(exe)) {
+    // owner == HWND_MESSAGE means "requested from the command line": no prompts.
+    if (enabled && owner != HWND_MESSAGE && Startup::IsOnUnreliableDrive(exe)) {
         const std::wstring text =
             L"M-TaskbarHider is running from a network or removable drive:\n" + exe +
             L"\n\nThat drive may not be available yet when Windows starts. Copy M-TaskbarHider to "
@@ -378,19 +379,9 @@ bool Application::SetStartup(bool enabled, StartupMethod method, HWND owner) {
         }
     }
 
-    bool ok = true;
-    // Only one mechanism should be active at a time.
-    if (!enabled || method == StartupMethod::RunKey) {
-        if (config_.startupMethod == StartupMethod::ScheduledTask && config_.startWithWindows) {
-            ok = Startup::SetScheduledTask(false, exe);
-        }
-        ok = ok && Startup::SetRunKey(enabled, exe);
-    } else {
-        ok = Startup::SetScheduledTask(true, exe);
-        if (ok) Startup::SetRunKey(false, exe);
-    }
+    const bool ok = Startup::Apply(enabled, method, exe);
 
-    if (!ok) {
+    if (!ok && owner != HWND_MESSAGE) {
         MessageBoxW(owner,
                     method == StartupMethod::ScheduledTask
                         ? L"Windows did not allow the startup task to be changed. Fast boot needs "
@@ -556,6 +547,18 @@ LRESULT Application::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         case AppMsg::Pause:
             SetPaused(true, true);
             return 0;
+
+        case AppMsg::Exit:
+            Exit();
+            return 0;
+
+        case AppMsg::SetStartup:
+            // wParam: 0 = off, 1 = standard, 2 = fast boot (see main.cpp).
+            return SetStartup(wParam != 0,
+                              wParam == 2 ? StartupMethod::ScheduledTask : StartupMethod::RunKey,
+                              HWND_MESSAGE)
+                       ? 1
+                       : 0;
 
         case AppMsg::Enforce:
             // Coalesce bursts of WinEvents into one pass.

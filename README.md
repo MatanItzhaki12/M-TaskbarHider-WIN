@@ -67,19 +67,29 @@ independent layers of protection:
 
 ## Installation
 
-1. Download `M-TaskbarHider.exe` from the [latest release](https://github.com/MatanItzhaki12/M-TaskbarHider-WIN/releases/latest).
-2. Put it in a folder on this PC, for example `%LOCALAPPDATA%\Programs\M-TaskbarHider`.
-   (If you enable *Start with Windows* while running it from a network or USB drive, it offers to
-   copy itself there.)
-3. Run it, select a monitor, and choose a mode. Tick **Start with Windows** if you want it at sign-in.
+### Installer (recommended)
 
-No installer, no admin rights (except the optional *Fast boot* startup mode), and nothing is written
-outside `%APPDATA%\M-TaskbarHider` and your user's startup entry.
+1. Download **`M-TaskbarHider-Setup-x.y.z.exe`** from the
+   [latest release](https://github.com/MatanItzhaki12/M-TaskbarHider-WIN/releases/latest).
+2. Run it. By default it installs **just for you, with no admin rights**, to
+   `%LOCALAPPDATA%\Programs\M-TaskbarHider`. You can also choose to install for all users.
+3. Leave **Start automatically when I sign in** ticked if you want it at every sign-in, then launch it.
 
-### Uninstall
+The installer adds a Start-menu entry, an emergency **"M-TaskbarHider - Restore all taskbars"**
+shortcut and an entry in *Settings → Apps*. Upgrading is just running a newer setup: it closes the
+running copy cleanly (restoring its taskbars) and keeps your settings.
 
-Untick **Start with Windows**, choose **Exit** from the tray menu, then delete the executable and
-`%APPDATA%\M-TaskbarHider`.
+**Uninstall** from *Settings → Apps → M-TaskbarHider*. It closes the app, restores every taskbar,
+removes the startup entry and asks whether to delete your settings.
+
+> Windows SmartScreen may warn about an unrecognised app because the installer is not code-signed.
+> Choose *More info → Run anyway*.
+
+### Portable
+
+Download **`M-TaskbarHider.exe`**, put it in any folder on this PC and run it. It writes nothing
+outside `%APPDATA%\M-TaskbarHider` and your user's startup entry. If you enable *Start with Windows*
+while running it from a network or USB drive, it offers to copy itself to a local folder first.
 
 ## Command line
 
@@ -88,6 +98,8 @@ Untick **Start with Windows**, choose **Exit** from the tray menu, then delete t
 | *(none)* | Start and open the settings window (or open the window of the copy that is already running). |
 | `--autostart` | Start silently in the notification area. This is what the startup entry uses. |
 | `--restore` | Show every taskbar again. If the app is running it pauses instead of exiting. |
+| `--exit` | Close the running copy cleanly (it restores every taskbar it hid). |
+| `--startup standard\|fast\|on\|off` | Set *Start with Windows*. `on` keeps the method already chosen (Standard if none). Used by the installer. |
 
 ## How it works
 
@@ -132,7 +144,14 @@ cmake --build build
 > Ninja cannot handle non-ASCII characters in the source path. If your checkout lives in such a
 > folder, build from a copy in an ASCII-only path or use the Visual Studio generator.
 
-The icons are generated from code. To regenerate them, run
+To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(`winget install JRSoftware.InnoSetup`) and run:
+
+```powershell
+./tools/build-installer.ps1 -Exe build\Release\M-TaskbarHider.exe   # -> dist\M-TaskbarHider-Setup-x.y.z.exe
+```
+
+The icons and installer artwork are generated from code. To regenerate them, run
 `powershell -File tools/make-icons.ps1`.
 
 ## CI/CD and versioning
@@ -143,8 +162,8 @@ resource and the settings window.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | every push to `main` and every pull request | Builds with **MSVC** and **MinGW-w64 GCC**, smoke-tests the version resource and uploads both EXEs as artifacts. CI builds show the commit in their version, e.g. `1.0.0+a1b2c3d`. |
-| [`release.yml`](.github/workflows/release.yml) | *Actions → Release → Run workflow* (pick `patch`, `minor` or `major`) | Bumps the version, moves the `Unreleased` changelog entries under it, commits, tags `vX.Y.Z`, builds and publishes a GitHub Release with the EXE, a zip and `SHA256SUMS.txt`. |
+| [`ci.yml`](.github/workflows/ci.yml) | every push to `main` or `test`, and every pull request | Builds with **MSVC** and **MinGW-w64 GCC**, smoke-tests the version resource, builds the installer and test-runs a silent install and uninstall, then uploads the EXEs and the installer as artifacts. CI builds show the commit in their version, e.g. `1.0.0+a1b2c3d`. |
+| [`release.yml`](.github/workflows/release.yml) | *Actions → Release → Run workflow* (pick `patch`, `minor` or `major`) | Bumps the version, moves the `Unreleased` changelog entries under it, commits, tags `vX.Y.Z`, builds and publishes a GitHub Release with the **installer**, the portable EXE, a zip and `SHA256SUMS.txt`. |
 | [`release.yml`](.github/workflows/release.yml) | pushing a `vX.Y.Z` tag | Same build and publish, after checking the tag matches `CMakeLists.txt`. |
 
 Dependabot keeps the GitHub Actions themselves up to date.
@@ -170,6 +189,7 @@ src/
   Watchdog.*          crash-failsafe companion process
   Config.*            settings file
 res/                  dialog layout, manifest, version info, icons
+installer/            Inno Setup script and wizard artwork
 tools/                icon generator and release scripts (version bump, release notes)
 .github/workflows/    CI and release pipelines
 ```

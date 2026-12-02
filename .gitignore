@@ -19,3 +19,6 @@ CMakeSettings.json
 # OS
 Thumbs.db
 desktop.ini
+
+# Installer output
+/dist/

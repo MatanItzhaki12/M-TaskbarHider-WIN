@@ -20,6 +20,8 @@ constexpr UINT Tray = WM_APP + 1;
 constexpr UINT ShowSettings = WM_APP + 2;  // sent by a second instance
 constexpr UINT Enforce = WM_APP + 3;       // posted by the engine's WinEvent hook
 constexpr UINT Pause = WM_APP + 4;         // sent by "M-TaskbarHider.exe --restore"
+constexpr UINT Exit = WM_APP + 5;          // sent by "--exit" (installer / uninstaller)
+constexpr UINT SetStartup = WM_APP + 6;    // sent by "--startup <mode>"
 }  // namespace AppMsg
 
 constexpr wchar_t kMainWindowClass[] = L"MTaskbarHider.Main";

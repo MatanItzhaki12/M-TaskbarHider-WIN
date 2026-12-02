@@ -214,4 +214,20 @@ bool SetScheduledTask(bool enable, const std::wstring& exePath) {
     return ok;
 }
 
+bool Apply(bool enabled, StartupMethod method, const std::wstring& exePath) {
+    if (!enabled) {
+        const bool runKeyOk = SetRunKey(false, exePath);
+        const bool taskOk = SetScheduledTask(false, exePath);
+        return runKeyOk && taskOk;
+    }
+    if (method == StartupMethod::RunKey) {
+        if (!SetRunKey(true, exePath)) return false;
+        SetScheduledTask(false, exePath);  // best effort
+        return true;
+    }
+    if (!SetScheduledTask(true, exePath)) return false;
+    SetRunKey(false, exePath);
+    return true;
+}
+
 }  // namespace Startup

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, test]
     paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
@@ -39,10 +39,40 @@ jobs:
           Write-Host "Built $($info.ProductName) $($info.ProductVersion) - $((Get-Item $exe).Length) bytes"
           if ($info.ProductName -ne "M-TaskbarHider") { throw "Version resource missing" }
 
+      - name: Install Inno Setup (if missing)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build installer
+        shell: pwsh
+        run: ./tools/build-installer.ps1 -Exe build/Release/M-TaskbarHider.exe -OutDir dist
+
+      - name: Test installer (silent install, verify, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/M-TaskbarHider-Setup-*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/TASKS=startup' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\M-TaskbarHider"
+          if (-not (Test-Path "$app\M-TaskbarHider.exe")) { throw "EXE not installed" }
+          $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'M-TaskbarHider'
+          if ($run -notlike "*$app\M-TaskbarHider.exe*--autostart") { throw "Startup entry missing: $run" }
+          $p = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path "$app\M-TaskbarHider.exe") { throw "EXE left behind after uninstall" }
+          if ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'M-TaskbarHider') { throw "Startup entry left behind" }
+          Write-Host "Install / uninstall OK"
+
       - uses: actions/upload-artifact@v4
         with:
           name: M-TaskbarHider-msvc-${{ github.sha }}
-          path: build/Release/M-TaskbarHider.exe
+          path: |
+            build/Release/M-TaskbarHider.exe
+            dist/M-TaskbarHider-Setup-*.exe
           retention-days: 14
 
   mingw:

@@ -135,3 +135,59 @@ Write-Ico (Join-Path $OutDir 'tray-paused.ico') @(16, 20, 24, 32, 40, 48, 64) 'p
 $preview = New-IconFrame 256 'active'
 $preview.Save((Join-Path $OutDir 'icon-256.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $preview.Dispose()
+
+# Installer artwork (Inno Setup wants 24-bit BMPs; 100% and 200% DPI sizes).
+$installerDir = Join-Path (Split-Path -Parent $OutDir) '..\installer'
+New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
+$installerDir = (Resolve-Path $installerDir).Path
+
+function Save-Bmp24([System.Drawing.Bitmap]$bmp, [string]$path) {
+    $flat = New-Object System.Drawing.Bitmap $bmp.Width, $bmp.Height, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $g = [System.Drawing.Graphics]::FromImage($flat)
+    $g.DrawImage($bmp, 0, 0, $bmp.Width, $bmp.Height)
+    $g.Dispose()
+    $flat.Save($path, [System.Drawing.Imaging.ImageFormat]::Bmp)
+    $flat.Dispose()
+    Write-Host "wrote $path"
+}
+
+# Small header image: the icon on white.
+foreach ($scale in 1, 2) {
+    $size = 55 * $scale
+    $bmp = New-Object System.Drawing.Bitmap $size, $size
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.Clear([System.Drawing.Color]::White)
+    $icon = New-IconFrame ([int]($size * 0.9)) 'active'
+    $g.DrawImage($icon, [int]($size * 0.05), [int]($size * 0.05))
+    $icon.Dispose(); $g.Dispose()
+    Save-Bmp24 $bmp (Join-Path $installerDir "wizard-small-$($scale * 100).bmp")
+    $bmp.Dispose()
+}
+
+# Large welcome-page banner: blue gradient with the icon and a dissolving bar.
+foreach ($scale in 1, 2) {
+    $w = 164 * $scale; $h = 314 * $scale
+    $bmp = New-Object System.Drawing.Bitmap $w, $h
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = 'AntiAlias'
+    $rect = New-Object System.Drawing.Rectangle 0, 0, $w, $h
+    $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect,
+        ([System.Drawing.Color]::FromArgb(255, 46, 128, 250)), ([System.Drawing.Color]::FromArgb(255, 18, 52, 128)), 90
+    $g.FillRectangle($grad, $rect)
+    $iconSize = [int]($w * 0.62)
+    $icon = New-IconFrame $iconSize 'active'
+    $g.DrawImage($icon, [int](($w - $iconSize) / 2), [int]($h * 0.30))
+    $icon.Dispose()
+    # "Dissolving taskbar" motif along the bottom.
+    $blocks = 6; $gap = 3 * $scale; $barH = 10 * $scale
+    $bw = ($w - $gap * ($blocks + 1)) / $blocks
+    for ($i = 0; $i -lt $blocks; $i++) {
+        $alpha = [int](200 - $i * 34)
+        $b = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb($alpha, 255, 255, 255))
+        $g.FillRectangle($b, $gap + $i * ($bw + $gap), $h - $barH - $gap * 3, $bw, $barH)
+        $b.Dispose()
+    }
+    $g.Dispose()
+    Save-Bmp24 $bmp (Join-Path $installerDir "wizard-large-$($scale * 100).bmp")
+    $bmp.Dispose()
+}

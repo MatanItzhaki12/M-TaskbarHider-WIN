@@ -18,5 +18,6 @@ $body = foreach ($line in $lines) {
 }
 $text = ($body -join "`n").Trim()
 if (-not $text) { $text = "M-TaskbarHider v$Version" }
-$text + "`n`n---`nDownload **M-TaskbarHider.exe**, put it in a local folder and run it. " +
-    "Verify the download with ``SHA256SUMS.txt``."
+$text + "`n`n---`n**Install:** download and run **M-TaskbarHider-Setup-$Version.exe** " +
+    "(no admin rights needed).`n**Portable:** download **M-TaskbarHider.exe** and run it from any local folder.`n" +
+    "Verify downloads with ``SHA256SUMS.txt``."

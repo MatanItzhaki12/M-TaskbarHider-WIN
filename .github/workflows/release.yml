@@ -62,11 +62,19 @@ jobs:
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64
           cmake --build build --config Release
 
+      - name: Install Inno Setup (if missing)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
       - name: Package
         shell: pwsh
         run: |
           $v = "${{ steps.version.outputs.version }}"
           New-Item -ItemType Directory -Force dist | Out-Null
+          ./tools/build-installer.ps1 -Exe build/Release/M-TaskbarHider.exe -OutDir dist -Version $v
           Copy-Item build/Release/M-TaskbarHider.exe dist/M-TaskbarHider.exe
           Compress-Archive -Path dist/M-TaskbarHider.exe, README.md, LICENSE, CHANGELOG.md `
                            -DestinationPath "dist/M-TaskbarHider-v$v-win-x64.zip"
@@ -82,6 +90,7 @@ jobs:
           name: M-TaskbarHider v${{ steps.version.outputs.version }}
           body_path: dist/RELEASE_NOTES.md
           files: |
+            dist/M-TaskbarHider-Setup-${{ steps.version.outputs.version }}.exe
             dist/M-TaskbarHider.exe
             dist/M-TaskbarHider-v${{ steps.version.outputs.version }}-win-x64.zip
             dist/SHA256SUMS.txt
