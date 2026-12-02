@@ -58,9 +58,16 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Build
+        shell: pwsh
         run: |
           cmake -S . -B build -A x64
-          cmake --build build --config Release
+          cmake --build build --config Release 2>&1 | Tee-Object -FilePath build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Select-String -Path build.log -Pattern ': (fatal )?error ' | Select-Object -First 30 |
+              ForEach-Object { Write-Host "::error::$($_.Line.Trim())" }
+            exit $code
+          }
 
       - name: Install Inno Setup (if missing)
         shell: pwsh

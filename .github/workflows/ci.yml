@@ -29,7 +29,16 @@ jobs:
           cmake -S . -B build -A x64 "-DAPP_VERSION_SUFFIX=+$short"
 
       - name: Build
-        run: cmake --build build --config Release
+        shell: pwsh
+        run: |
+          cmake --build build --config Release 2>&1 | Tee-Object -FilePath build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            # Surface compiler errors as annotations so they are visible without opening the log.
+            Select-String -Path build.log -Pattern ': (fatal )?error ' | Select-Object -First 30 |
+              ForEach-Object { Write-Host "::error::$($_.Line.Trim())" }
+            exit $code
+          }
 
       - name: Smoke test
         shell: pwsh

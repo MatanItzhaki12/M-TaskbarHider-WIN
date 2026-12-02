@@ -9,6 +9,7 @@
 
 #include "Application.h"
 #include "resource.h"
+#include "version.h"
 
 namespace {
 
@@ -155,6 +156,10 @@ void SettingsDialog::InitControls() {
         col.iSubItem = i;
         ListView_InsertColumn(list, i, &col);
     }
+
+    SetDlgItemTextW(hwnd_, IDC_LINK,
+                    L"<a href=\"https://github.com/MatanItzhaki12/M-TaskbarHider-WIN\">GitHub</a>"
+                    L"  ·  v" APP_VERSION_STR);
 
     HWND combo = GetDlgItem(hwnd_, IDC_MODE_COMBO);
     SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Visible"));

@@ -41,8 +41,7 @@ BEGIN
     LTEXT           "", IDC_HOTKEY_STATUS, 14, 248, 292, 10
 
     LTEXT           "", IDC_STATUS, 7, 270, 180, 10
-    CONTROL         "<a href=""https://github.com/MatanItzhaki12/M-TaskbarHider-WIN"">GitHub</a>  ·  v" APP_VERSION_STR,
-                    IDC_LINK, "SysLink", WS_TABSTOP, 7, 283, 180, 10
+    CONTROL         "", IDC_LINK, "SysLink", WS_TABSTOP, 7, 283, 180, 10
     PUSHBUTTON      "&Pause", IDC_PAUSE, 194, 274, 56, 16
     DEFPUSHBUTTON   "&Hide to tray", IDCANCEL, 255, 274, 58, 16
 END
