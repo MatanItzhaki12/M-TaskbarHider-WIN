@@ -91,7 +91,7 @@ jobs:
           ./tools/release-notes.ps1 -Version $v | Set-Content dist/RELEASE_NOTES.md
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: M-TaskbarHider v${{ steps.version.outputs.version }}
